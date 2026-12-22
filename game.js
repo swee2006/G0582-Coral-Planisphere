@@ -301,3 +301,84 @@
     });
 
     state.ambient.caustics = [];
+    for (let i = 0; i < 7; i++) {
+      state.ambient.caustics.push({
+        x: 160 + i * 160,
+        w: 60 + (i % 3) * 35,
+        phase: i * 1.1,
+      });
+    }
+  }
+
+  function loadLevel(idx, keepTotalScore = false) {
+    const def = LEVELS[idx];
+    state.levelIndex = idx;
+    state.stageTime = 0;
+    if (!keepTotalScore) {
+      state.totalScore = 0;
+    }
+    state.score = 0;
+    state.integrity = state.maxIntegrity;
+    state.activeWheel = 0;
+    state.selectedNode = 0;
+    state.activeConstellationIdx = 0;
+    state.barriers = [];
+    state.barrierTimer = 1.8;
+    state.particles = [];
+    state.arcs = [];
+    state.floaters = [];
+    state.shake = 0;
+    state.failReason = "";
+    state.clashFlashRail = -1;
+    state.clashFlashTimer = 0;
+
+    state.wheels = def.rails.map((r, i) => ({
+      index: i,
+      name: r.name,
+      radius: r.radius,
+      maskInner: r.maskInner,
+      maskOuter: r.maskOuter,
+      angle: r.initAngle,
+      angularVel: 0,
+      apertureLocal: r.apertureLocal,
+      alignedNow: false,
+    }));
+
+    state.nodes = def.nodes.map((n, i) => ({
+      index: i,
+      id: n.id,
+      label: n.label,
+      charge: n.charge,
+      rail: n.rail,
+      angle: n.angle,
+      visualRadius: def.rails[n.rail].radius,
+      hopFromRadius: def.rails[n.rail].radius,
+      hopProgress: 1,
+      reboundTimer: 0,
+      reboundTargetR: def.rails[n.rail].radius,
+      invulnTimer: 0,
+      pulse: Math.random() * TAU,
+    }));
+
+    state.constellations = def.constellations.map((c, i) => ({
+      ...c,
+      index: i,
+      chargeProgress: 0,
+      revealed: false,
+      starAligned: c.starAngles.map(() => false),
+      railsSatisfied: false,
+    }));
+
+    const portalSpan = def.constellations.length === 2 ? 220 : 185;
+    const startX = CX - ((def.constellations.length - 1) * portalSpan) / 2;
+    state.portals = def.constellations.map((c, i) => ({
+      x: startX + i * portalSpan,
+      y: 78,
+      name: c.portalName,
+      color: c.color,
+      charge: 0,
+      open: false,
+      openAnim: 0,
+    }));
+
+    state.screen = "playing";
