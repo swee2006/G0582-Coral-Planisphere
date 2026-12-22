@@ -140,3 +140,55 @@
       hasBarriers: false,
       maxBarriers: 0,
       barrierInterval: 999,
+    },
+    {
+      id: 2,
+      name: "Stage 2: Abyssal Tide Shelf",
+      subtitle: "Multi-Node Network — Keep Identical Charges Off Same Rail & Dodge Tide Barriers",
+      rails: [
+        { name: "INNER", radius: 92, maskInner: 58, maskOuter: 122, initAngle: 1.9, apertureLocal: 0 },
+        { name: "MIDDLE", radius: 162, maskInner: 128, maskOuter: 194, initAngle: 4.1, apertureLocal: 0 },
+        { name: "OUTER", radius: 232, maskInner: 200, maskOuter: 262, initAngle: 0.3, apertureLocal: 0 },
+      ],
+      nodes: [
+        { id: "N1", label: "+1", charge: "+", rail: 0, angle: 0.9 },
+        { id: "N2", label: "+2", charge: "+", rail: 2, angle: 3.9 },
+        { id: "N3", label: "-1", charge: "-", rail: 1, angle: 2.4 },
+        { id: "N4", label: "-2", charge: "-", rail: 2, angle: 5.4 },
+      ],
+      constellations: [
+        {
+          name: "The Sea Crown",
+          portalName: "Crown Sky Portal",
+          starAngles: [5.05, 0.0, 1.02],
+          reqRails: { 0: ["-"], 1: ["+"] },
+          reqText: "INNER: -   |   MID: +",
+          color: "#4bf7d4",
+        },
+        {
+          name: "The Tide Trident",
+          portalName: "Trident Sky Portal",
+          starAngles: [1.52, 2.55, 3.62],
+          reqRails: { 0: ["+"], 1: ["-"], 2: ["+"] },
+          reqText: "INNER: +   |   MID: -   |   OUTER: +",
+          color: "#69b7ff",
+        },
+        {
+          name: "Abyssal Leviathan",
+          portalName: "Zenith Sky Portal",
+          starAngles: [3.75, 4.71, 5.72],
+          reqRails: { 0: ["-"], 1: ["+"], 2: ["+", "-"] },
+          reqText: "INNER: -   |   MID: +   |   OUTER: ±",
+          color: "#ffd166",
+        },
+      ],
+      hasBarriers: true,
+      maxBarriers: 2,
+      barrierInterval: 4.0,
+    },
+  ];
+
+  // =========================================================================
+  // MATH HELPERS
+  // =========================================================================
+  function normAngle(a) {
