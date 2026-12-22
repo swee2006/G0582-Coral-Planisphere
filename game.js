@@ -1122,3 +1122,164 @@
         ctx.fillStyle = sg;
         ctx.beginPath();
         ctx.arc(p.x, p.y, starGlowR, 0, TAU);
+        ctx.fill();
+
+        if (isActive && !c.revealed) {
+          // Dashed target ring on reef floor so alignment target is unmistakable
+          ctx.strokeStyle = p.aligned ? c.color : "rgba(160, 235, 255, 0.55)";
+          ctx.lineWidth = p.aligned ? 2.5 : 1.5;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 13, 0, TAU);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawStarWheelMask(w, isActiveWheel) {
+    const apAngle = normAngle(w.angle + w.apertureLocal);
+    const apHalf = 0.24; // visual aperture half-width matching ALIGN_TOLERANCE
+
+    ctx.save();
+    // Draw the opaque/translucent dark mask sector everywhere EXCEPT the Star-Lens Aperture!
+    const maskStart = apAngle + apHalf;
+    const maskEnd = apAngle - apHalf + TAU;
+
+    ctx.beginPath();
+    ctx.arc(CX, CY, w.maskOuter, maskStart, maskEnd, false);
+    ctx.arc(CX, CY, w.maskInner, maskEnd, maskStart, true);
+    ctx.closePath();
+
+    ctx.fillStyle = isActiveWheel ? "rgba(10, 38, 62, 0.76)" : "rgba(7, 25, 44, 0.78)";
+    ctx.fill();
+
+    ctx.lineWidth = isActiveWheel ? 2.5 : 1.5;
+    ctx.strokeStyle = isActiveWheel ? "rgba(95, 245, 255, 0.85)" : "rgba(75, 165, 200, 0.35)";
+    ctx.stroke();
+
+    // Engraved filigree ticks rotating with the wheel mask
+    ctx.strokeStyle = isActiveWheel ? "rgba(110, 235, 255, 0.28)" : "rgba(100, 185, 215, 0.14)";
+    ctx.lineWidth = 1.2;
+    for (let t = 0; t < 12; t++) {
+      const a = normAngle(w.angle + (t * TAU) / 12);
+      if (absAngleDiff(a, apAngle) < apHalf + 0.08) continue;
+      ctx.beginPath();
+      ctx.moveTo(CX + Math.cos(a) * (w.maskInner + 6), CY + Math.sin(a) * (w.maskInner + 6));
+      ctx.lineTo(CX + Math.cos(a) * (w.maskOuter - 6), CY + Math.sin(a) * (w.maskOuter - 6));
+      ctx.stroke();
+    }
+
+    // Glowing Star-Lens Aperture Frame (the cutout window!)
+    ctx.beginPath();
+    ctx.arc(CX, CY, w.maskOuter + 2, apAngle - apHalf, apAngle + apHalf, false);
+    ctx.arc(CX, CY, w.maskInner - 2, apAngle + apHalf, apAngle - apHalf, true);
+    ctx.closePath();
+    ctx.fillStyle = w.alignedNow ? "rgba(110, 255, 225, 0.22)" : "rgba(70, 225, 255, 0.09)";
+    ctx.fill();
+    ctx.lineWidth = w.alignedNow ? 3 : 2;
+    ctx.strokeStyle = w.alignedNow ? "#ffd166" : isActiveWheel ? "#64f6ff" : "#38b6d6";
+    ctx.stroke();
+
+    // Lens reticle center mark
+    const midR = (w.maskInner + w.maskOuter) * 0.5;
+    ctx.fillStyle = w.alignedNow ? "#ffd166" : "#8cf6ff";
+    ctx.beginPath();
+    ctx.arc(CX + Math.cos(apAngle) * (w.maskOuter + 4), CY + Math.sin(apAngle) * (w.maskOuter + 4), 4, 0, TAU);
+    ctx.fill();
+    // Subtle label on mask edge opposite aperture
+    const oppA = normAngle(apAngle + Math.PI);
+    ctx.save();
+    ctx.translate(CX + Math.cos(oppA) * midR, CY + Math.sin(oppA) * midR);
+    ctx.fillStyle = isActiveWheel ? "rgba(155, 245, 255, 0.72)" : "rgba(120, 185, 215, 0.38)";
+    ctx.font = "700 10px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(w.name, 0, 0);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawCurrentRail(w, railIdx) {
+    const charges = getRailCharges(railIdx);
+    const hasPlus = charges.includes("+");
+    const hasMinus = charges.includes("-");
+    const isFlashing = state.clashFlashTimer > 0 && state.clashFlashRail === railIdx;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(CX, CY, w.radius, 0, TAU);
+    if (isFlashing) {
+      ctx.strokeStyle = "#ff4d6d";
+      ctx.lineWidth = 5;
+    } else if (hasPlus && hasMinus) {
+      ctx.strokeStyle = "rgba(165, 235, 255, 0.75)";
+      ctx.lineWidth = 3;
+    } else if (hasPlus) {
+      ctx.strokeStyle = "rgba(60, 242, 255, 0.65)";
+      ctx.lineWidth = 2.6;
+    } else if (hasMinus) {
+      ctx.strokeStyle = "rgba(255, 140, 90, 0.65)";
+      ctx.lineWidth = 2.6;
+    } else {
+      ctx.strokeStyle = "rgba(100, 170, 200, 0.25)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 6]);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  function drawBarriers() {
+    for (const b of state.barriers) {
+      ctx.save();
+      const minR = state.wheels[b.rails[0]].maskInner + 4;
+      const maxR = state.wheels[b.rails[b.rails.length - 1]].maskOuter - 4;
+      const a1 = b.angle - b.arcHalf;
+      const a2 = b.angle + b.arcHalf;
+
+      ctx.beginPath();
+      ctx.arc(CX, CY, maxR, a1, a2, false);
+      ctx.arc(CX, CY, minR, a2, a1, true);
+      ctx.closePath();
+
+      if (b.phase === "telegraph") {
+        const pct = 1 - b.timer / b.maxTelegraph;
+        const pulse = 0.25 + 0.2 * Math.sin(state.time * 14);
+        ctx.fillStyle = `rgba(235, 245, 255, ${0.1 + pct * 0.16 + pulse * 0.25})`;
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.65 + pulse * 0.35})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Countdown label at barrier center
+        const midR = (minR + maxR) * 0.5;
+        const bx = CX + Math.cos(b.angle) * midR;
+        const by = CY + Math.sin(b.angle) * midR;
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 12px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`CALCIFYING ${b.timer.toFixed(1)}s`, bx, by);
+      } else {
+        // Solid calcified coral crust!
+        const crust = ctx.createRadialGradient(CX, CY, minR, CX, CY, maxR);
+        crust.addColorStop(0, "rgba(218, 228, 242, 0.92)");
+        crust.addColorStop(0.5, "rgba(245, 248, 255, 0.95)");
+        crust.addColorStop(1, "rgba(186, 206, 224, 0.9)");
+        ctx.fillStyle = crust;
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Jagged coral calcification spikes inside barrier
+        ctx.strokeStyle = "rgba(120, 145, 175, 0.7)";
+        ctx.lineWidth = 1.8;
+        const steps = 6;
+        for (let s = 0; s <= steps; s++) {
+          const sa = lerp(a1 + 0.04, a2 - 0.04, s / steps);
