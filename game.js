@@ -223,3 +223,81 @@
   // =========================================================================
   // GAME STATE
   // =========================================================================
+  const state = {
+    screen: "title", // "title" | "playing" | "paused" | "stage_clear" | "victory" | "gameover"
+    levelIndex: 0,
+    time: 0,
+    stageTime: 0,
+    score: 0,
+    totalScore: 0,
+    integrity: 3,
+    maxIntegrity: 3,
+    activeWheel: 0,
+    selectedNode: 0,
+    activeConstellationIdx: 0,
+    wheels: [],
+    nodes: [],
+    constellations: [],
+    portals: [],
+    barriers: [],
+    barrierTimer: 2.0,
+    particles: [],
+    arcs: [],
+    floaters: [],
+    shake: 0,
+    failReason: "",
+    clashFlashRail: -1,
+    clashFlashTimer: 0,
+    keys: new Set(),
+    pointer: {
+      x: 0,
+      y: 0,
+      down: false,
+      mode: null, // "spin" | "dragNode"
+      wheelIdx: -1,
+      nodeIdx: -1,
+      startX: 0,
+      startY: 0,
+      lastAngle: 0,
+      moved: false,
+      hoverRail: -1,
+      hoverNode: -1,
+    },
+    uiButtons: [],
+    ambient: {
+      plankton: [],
+      corals: [],
+      caustics: [],
+    },
+  };
+
+  function initAmbient() {
+    state.ambient.plankton = [];
+    for (let i = 0; i < 65; i++) {
+      state.ambient.plankton.push({
+        x: Math.random() * LOGICAL_W,
+        y: Math.random() * LOGICAL_H,
+        r: 1 + Math.random() * 2.4,
+        vy: -8 - Math.random() * 14,
+        vx: (Math.random() - 0.5) * 10,
+        phase: Math.random() * TAU,
+        hue: Math.random() < 0.65 ? "cyan" : Math.random() < 0.5 ? "teal" : "coral",
+      });
+    }
+
+    state.ambient.corals = [];
+    const coralPositions = [
+      38, 86, 136, 194, 250, 322, 956, 1020, 1085, 1142, 1196, 1244,
+    ];
+    coralPositions.forEach((x, idx) => {
+      state.ambient.corals.push({
+        x,
+        h: 55 + ((idx * 37) % 75),
+        w: 16 + ((idx * 13) % 18),
+        phase: idx * 0.9,
+        color: idx % 3 === 0 ? "#125b6e" : idx % 3 === 1 ? "#1b4469" : "#2d2a5c",
+        glow: idx % 2 === 0 ? "rgba(0, 238, 255, 0.38)" : "rgba(255, 126, 107, 0.34)",
+      });
+    });
+
+    state.ambient.caustics = [];
