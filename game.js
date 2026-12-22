@@ -1283,3 +1283,1043 @@
         const steps = 6;
         for (let s = 0; s <= steps; s++) {
           const sa = lerp(a1 + 0.04, a2 - 0.04, s / steps);
+          ctx.beginPath();
+          ctx.moveTo(CX + Math.cos(sa) * (minR + 5), CY + Math.sin(sa) * (minR + 5));
+          ctx.lineTo(CX + Math.cos(sa + 0.04) * ((minR + maxR) * 0.5), CY + Math.sin(sa + 0.04) * ((minR + maxR) * 0.5));
+          ctx.lineTo(CX + Math.cos(sa) * (maxR - 5), CY + Math.sin(sa) * (maxR - 5));
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawNode(node, isSelected) {
+    if (node.invulnTimer > 0 && Math.floor(node.invulnTimer * 14) % 2 === 0) {
+      // Blink during brief post-hit invulnerability
+      ctx.save();
+      ctx.globalAlpha = 0.4;
+      drawNodeCore(node, isSelected);
+      ctx.restore();
+      return;
+    }
+    drawNodeCore(node, isSelected);
+  }
+
+  function drawNodeCore(node, isSelected) {
+    const pos = getNodeXY(node);
+    const isPlus = node.charge === "+";
+    const mainColor = isPlus ? "#3cf2ff" : "#ff8c5a";
+    const darkColor = isPlus ? "#083e54" : "#541e12";
+
+    ctx.save();
+    // Outer aura
+    const auraR = isSelected ? 28 : 21;
+    const g = ctx.createRadialGradient(pos.x, pos.y, 2, pos.x, pos.y, auraR);
+    g.addColorStop(0, mainColor);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, auraR, 0, TAU);
+    ctx.fill();
+
+    // Selection reticle + clickable In/Out Hop Chevrons
+    if (isSelected && state.screen === "playing") {
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, 21 + Math.sin(node.pulse) * 2, 0, TAU);
+      ctx.stroke();
+
+      // Draw Inward & Outward hop target indicators along the same angle
+      const dirs = [
+        { target: node.rail - 1, label: "IN" },
+        { target: node.rail + 1, label: "OUT" },
+      ];
+      for (const d of dirs) {
+        if (d.target < 0 || d.target >= state.wheels.length) continue;
+        const tr = state.wheels[d.target].radius;
+        const tx = CX + Math.cos(node.angle) * tr;
+        const ty = CY + Math.sin(node.angle) * tr;
+        const willClash = railHasCharge(d.target, node.charge, node.index);
+
+        ctx.save();
+        ctx.strokeStyle = willClash ? "rgba(255, 78, 108, 0.8)" : "rgba(130, 255, 220, 0.75)";
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = willClash ? "rgba(255, 65, 95, 0.9)" : "rgba(22, 72, 92, 0.92)";
+        ctx.strokeStyle = willClash ? "#ff8fa3" : "#7df9ff";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 11, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 10px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(willClash ? "!" : d.target < node.rail ? "▲" : "▼", tx, ty);
+        ctx.restore();
+      }
+    }
+
+    // Node body (Circle for +, Diamond for - for instant shape readability)
+    ctx.fillStyle = darkColor;
+    ctx.strokeStyle = mainColor;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    if (isPlus) {
+      ctx.arc(pos.x, pos.y, 14, 0, TAU);
+    } else {
+      const s = 15;
+      ctx.moveTo(pos.x, pos.y - s);
+      ctx.lineTo(pos.x + s, pos.y);
+      ctx.lineTo(pos.x, pos.y + s);
+      ctx.lineTo(pos.x - s, pos.y);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    // Charge glyph (+ or -)
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "800 16px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(node.charge, pos.x, pos.y + 0.5);
+    ctx.restore();
+  }
+
+  function drawEffects() {
+    // Drag-to-hop preview when dragging a node radially
+    if (
+      state.screen === "playing" &&
+      state.pointer.down &&
+      state.pointer.mode === "dragNode" &&
+      state.pointer.moved &&
+      state.pointer.nodeIdx >= 0
+    ) {
+      const node = state.nodes[state.pointer.nodeIdx];
+      const pos = getNodeXY(node);
+      const dist = Math.hypot(state.pointer.x - CX, state.pointer.y - CY);
+      let bestRail = 0;
+      let bestDiff = Infinity;
+      state.wheels.forEach((w, rIdx) => {
+        const d = Math.abs(dist - w.radius);
+        if (d < bestDiff) {
+          bestDiff = d;
+          bestRail = rIdx;
+        }
+      });
+      if (bestRail !== node.rail) {
+        const tr = state.wheels[bestRail].radius;
+        const tx = CX + Math.cos(node.angle) * tr;
+        const ty = CY + Math.sin(node.angle) * tr;
+        const clash = railHasCharge(bestRail, node.charge, node.index);
+        ctx.save();
+        ctx.strokeStyle = clash ? "#ff4d6d" : "#4effc4";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(tx, ty, 15, 0, TAU);
+        ctx.stroke();
+        ctx.fillStyle = clash ? "#ff6b8b" : "#80ffd6";
+        ctx.font = "700 11px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(clash ? "CLASH!" : state.wheels[bestRail].name, tx, ty - 20);
+        ctx.restore();
+      }
+    }
+
+    // Lightning polarity clash arcs
+    for (const a of state.arcs) {
+      ctx.save();
+      ctx.strokeStyle = a.color;
+      ctx.lineWidth = 3.5;
+      ctx.globalAlpha = a.life / 0.42;
+      ctx.beginPath();
+      ctx.moveTo(a.x1, a.y1);
+      for (let s = 1; s < 6; s++) {
+        const t = s / 6;
+        const jx = lerp(a.x1, a.x2, t) + (Math.random() - 0.5) * 26;
+        const jy = lerp(a.y1, a.y2, t) + (Math.random() - 0.5) * 26;
+        ctx.lineTo(jx, jy);
+      }
+      ctx.lineTo(a.x2, a.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Particles
+    for (const pt of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Floating text
+    for (const f of state.floaters) {
+      ctx.save();
+      ctx.globalAlpha = clamp(f.life / f.maxLife, 0, 1);
+      ctx.fillStyle = f.color;
+      ctx.font = "700 15px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    }
+  }
+
+  function drawHUD() {
+    state.uiButtons = [];
+    const def = LEVELS[state.levelIndex];
+
+    // Top-left status card
+    ctx.save();
+    ctx.fillStyle = "rgba(4, 18, 34, 0.84)";
+    ctx.strokeStyle = "rgba(80, 220, 255, 0.35)";
+    ctx.lineWidth = 1.5;
+    drawRoundRect(24, 18, 320, 98, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#79f3ff";
+    ctx.font = "700 14px 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(def.name.toUpperCase(), 40, 42);
+
+    // Integrity shells
+    ctx.fillStyle = "#b8d9eb";
+    ctx.font = "600 12px 'Segoe UI', sans-serif";
+    ctx.fillText("PLANISPHERE INTEGRITY:", 40, 68);
+    for (let i = 0; i < state.maxIntegrity; i++) {
+      const hx = 210 + i * 28;
+      const hy = 64;
+      const intact = i < state.integrity;
+      ctx.fillStyle = intact ? "#4efcff" : "rgba(100, 140, 165, 0.25)";
+      ctx.strokeStyle = intact ? "#ffffff" : "rgba(120, 160, 180, 0.4)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 9, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#ffd166";
+    ctx.font = "700 13px 'Segoe UI', sans-serif";
+    ctx.fillText(`SCORE: ${state.totalScore}   •   TIME: ${state.stageTime.toFixed(1)}s`, 40, 97);
+
+    // Top-right action buttons
+    const topBtns = [
+      { id: "mute", label: sfx.muted ? "SOUND: OFF (M)" : "SOUND: ON (M)", x: 964, w: 118 },
+      { id: "restart", label: "RESTART (R)", x: 1090, w: 94 },
+      { id: "pause", label: state.screen === "paused" ? "RESUME (P)" : "PAUSE (P)", x: 1192, w: 68 },
+    ];
+    for (const b of topBtns) {
+      const rect = { x: b.x, y: 24, w: b.w, h: 34 };
+      state.uiButtons.push({ ...rect, action: b.id });
+      ctx.fillStyle = "rgba(8, 32, 54, 0.88)";
+      ctx.strokeStyle = "rgba(95, 225, 255, 0.4)";
+      ctx.lineWidth = 1.5;
+      drawRoundRect(rect.x, rect.y, rect.w, rect.h, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#dcf8ff";
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(b.label, rect.x + rect.w / 2, rect.y + rect.h / 2);
+    }
+
+    // Stage Quick-Switch pills top-right second row
+    [0, 1].forEach((lvlIdx) => {
+      const rect = { x: 1044 + lvlIdx * 110, y: 68, w: 102, h: 28 };
+      state.uiButtons.push({ ...rect, action: `goto_level_${lvlIdx}` });
+      const active = state.levelIndex === lvlIdx;
+      ctx.fillStyle = active ? "rgba(44, 185, 220, 0.32)" : "rgba(8, 28, 48, 0.78)";
+      ctx.strokeStyle = active ? "#64f6ff" : "rgba(95, 195, 230, 0.28)";
+      drawRoundRect(rect.x, rect.y, rect.w, rect.h, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = active ? "#ffffff" : "#9dc8dc";
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`STAGE ${lvlIdx + 1}`, rect.x + rect.w / 2, rect.y + rect.h / 2);
+    });
+
+    // LEFT PANEL: Constellation Target & Rail Charge Monitor
+    ctx.fillStyle = "rgba(4, 18, 34, 0.84)";
+    ctx.strokeStyle = "rgba(80, 220, 255, 0.35)";
+    ctx.lineWidth = 1.5;
+    drawRoundRect(24, 146, 266, 540, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    const activeC = state.constellations[state.activeConstellationIdx];
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#76efff";
+    ctx.font = "700 12px 'Segoe UI', sans-serif";
+    ctx.fillText(
+      `TARGET CONSTELLATION (${state.activeConstellationIdx + 1}/${state.constellations.length})`,
+      42,
+      176
+    );
+
+    if (activeC) {
+      ctx.fillStyle = activeC.color;
+      ctx.font = "700 20px 'Segoe UI', sans-serif";
+      ctx.fillText(activeC.name, 42, 206);
+
+      // Star aperture status checklist
+      ctx.fillStyle = "#cbe8f5";
+      ctx.font = "600 12px 'Segoe UI', sans-serif";
+      ctx.fillText("1. Spin Star-Wheel Masks to Stars:", 42, 238);
+      for (let wIdx = 0; wIdx < state.wheels.length; wIdx++) {
+        const ok = activeC.starAligned[wIdx];
+        const y = 262 + wIdx * 24;
+        ctx.fillStyle = ok ? "#4effc4" : "rgba(155, 200, 225, 0.65)";
+        ctx.fillText(`${ok ? "✓" : "○"} ${state.wheels[wIdx].name} Mask Aperture`, 52, y);
+      }
+
+      const reqY = 276 + state.wheels.length * 24;
+      ctx.fillStyle = "#cbe8f5";
+      ctx.fillText("2. Required Rail Charge:", 42, reqY);
+      ctx.fillStyle = activeC.railsSatisfied ? "#4effc4" : "#ffd166";
+      ctx.font = "700 13px 'Segoe UI', sans-serif";
+      ctx.fillText(`${activeC.railsSatisfied ? "✓ " : ""}${activeC.reqText}`, 52, reqY + 22);
+
+      // Sky portal charge bar
+      const barY = reqY + 46;
+      ctx.fillStyle = "rgba(15, 45, 70, 0.9)";
+      drawRoundRect(42, barY, 228, 14, 7);
+      ctx.fill();
+      if (activeC.chargeProgress > 0) {
+        ctx.fillStyle = activeC.color;
+        drawRoundRect(42, barY, Math.max(12, 228 * activeC.chargeProgress), 14, 7);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#d9f6ff";
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.fillText(
+        activeC.chargeProgress > 0
+          ? `OPENING PORTAL... ${Math.round(activeC.chargeProgress * 100)}%`
+          : "ALIGN MASKS & CHARGES TO OPEN",
+        42,
+        barY + 30
+      );
+    }
+
+    // Rail Charge Monitor (inside Left Panel bottom)
+    const railBoxY = 448;
+    ctx.strokeStyle = "rgba(80, 200, 240, 0.22)";
+    ctx.beginPath();
+    ctx.moveTo(42, railBoxY - 14);
+    ctx.lineTo(272, railBoxY - 14);
+    ctx.stroke();
+
+    ctx.fillStyle = "#76efff";
+    ctx.font = "700 12px 'Segoe UI', sans-serif";
+    ctx.fillText("LIVE RAIL POLARITY MONITOR", 42, railBoxY + 4);
+    ctx.fillStyle = "rgba(255, 130, 140, 0.92)";
+    ctx.font = "600 11px 'Segoe UI', sans-serif";
+    ctx.fillText("RULE: Never two + or two - on same rail!", 42, railBoxY + 22);
+
+    for (let rIdx = 0; rIdx < state.wheels.length; rIdx++) {
+      const ry = railBoxY + 42 + rIdx * 48;
+      const charges = getRailCharges(rIdx);
+      const isActiveW = rIdx === state.activeWheel;
+      ctx.fillStyle = isActiveW ? "rgba(32, 95, 130, 0.55)" : "rgba(10, 32, 54, 0.7)";
+      ctx.strokeStyle = isActiveW ? "#64f6ff" : "rgba(90, 180, 220, 0.25)";
+      drawRoundRect(42, ry, 228, 38, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#e6faff";
+      ctx.font = "700 12px 'Segoe UI', sans-serif";
+      ctx.fillText(state.wheels[rIdx].name, 54, ry + 23);
+
+      // Show charge badges on rail
+      if (charges.length === 0) {
+        ctx.fillStyle = "rgba(140, 185, 205, 0.55)";
+        ctx.font = "600 11px 'Segoe UI', sans-serif";
+        ctx.fillText("EMPTY", 136, ry + 23);
+      } else {
+        charges.forEach((ch, idx) => {
+          const bx = 148 + idx * 34;
+          const by = ry + 19;
+          ctx.fillStyle = ch === "+" ? "#3cf2ff" : "#ff8c5a";
+          ctx.beginPath();
+          ctx.arc(bx, by, 11, 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = "#041624";
+          ctx.font = "800 14px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(ch, bx, by + 0.5);
+        });
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+      }
+    }
+
+    // Barrier alert indicator
+    ctx.fillStyle = def.hasBarriers ? "#ffd166" : "#6df7c4";
+    ctx.font = "600 11px 'Segoe UI', sans-serif";
+    ctx.fillText(
+      def.hasBarriers
+        ? `ACTIVE THREAT: Calcifying Tide Barriers (${state.barriers.length})`
+        : "STAGE 1: No Calcifying Tide Barriers",
+      42,
+      666
+    );
+
+    // RIGHT PANEL: Interactive Wheel & Node Controls
+    ctx.fillStyle = "rgba(4, 18, 34, 0.84)";
+    ctx.strokeStyle = "rgba(80, 220, 255, 0.35)";
+    ctx.lineWidth = 1.5;
+    drawRoundRect(990, 146, 266, 540, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#76efff";
+    ctx.font = "700 12px 'Segoe UI', sans-serif";
+    ctx.fillText("STAR-WHEEL MASKS (1-3 / Q-E)", 1008, 176);
+
+    for (let wIdx = 0; wIdx < state.wheels.length; wIdx++) {
+      const wy = 192 + wIdx * 42;
+      const isAct = wIdx === state.activeWheel;
+      const rect = { x: 1008, y: wy, w: 230, h: 34 };
+      state.uiButtons.push({ ...rect, action: `select_wheel_${wIdx}` });
+
+      ctx.fillStyle = isAct ? "rgba(42, 165, 205, 0.34)" : "rgba(10, 32, 54, 0.72)";
+      ctx.strokeStyle = isAct ? "#64f6ff" : "rgba(90, 180, 220, 0.25)";
+      drawRoundRect(rect.x, rect.y, rect.w, rect.h, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isAct ? "#ffffff" : "#a9d6ea";
+      ctx.font = "700 12px 'Segoe UI', sans-serif";
+      ctx.fillText(`${wIdx + 1}. ${state.wheels[wIdx].name} MASK`, 1020, wy + 21);
+
+      if (state.wheels[wIdx].alignedNow) {
+        ctx.fillStyle = "#4effc4";
+        ctx.font = "700 11px 'Segoe UI', sans-serif";
+        ctx.fillText("ALIGNED", 1172, wy + 21);
+      }
+    }
+
+    // Node selector & hop buttons
+    const nodeSecY = 212 + state.wheels.length * 42;
+    ctx.fillStyle = "#76efff";
+    ctx.font = "700 12px 'Segoe UI', sans-serif";
+    ctx.fillText("CHARGED NODES (TAB / CLICK)", 1008, nodeSecY);
+
+    for (let nIdx = 0; nIdx < state.nodes.length; nIdx++) {
+      const n = state.nodes[nIdx];
+      const ny = nodeSecY + 14 + nIdx * 48;
+      const isSel = nIdx === state.selectedNode;
+
+      const cardRect = { x: 1008, y: ny, w: 142, h: 40 };
+      state.uiButtons.push({ ...cardRect, action: `select_node_${nIdx}` });
+
+      ctx.fillStyle = isSel ? "rgba(42, 145, 185, 0.35)" : "rgba(10, 32, 54, 0.72)";
+      ctx.strokeStyle = isSel ? "#ffffff" : "rgba(90, 180, 220, 0.25)";
+      drawRoundRect(cardRect.x, cardRect.y, cardRect.w, cardRect.h, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = n.charge === "+" ? "#3cf2ff" : "#ff8c5a";
+      ctx.beginPath();
+      ctx.arc(1027, ny + 20, 10, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = "#041624";
+      ctx.font = "800 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(n.charge, 1027, ny + 20.5);
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = "#e8faff";
+      ctx.font = "700 11px 'Segoe UI', sans-serif";
+      ctx.fillText(`${n.label} • ${state.wheels[n.rail].name}`, 1044, ny + 24);
+
+      // Inward & Outward quick-hop buttons
+      const inBtn = { x: 1156, y: ny + 3, w: 38, h: 34 };
+      const outBtn = { x: 1200, y: ny + 3, w: 38, h: 34 };
+      const canIn = n.rail > 0;
+      const canOut = n.rail < state.wheels.length - 1;
+
+      if (canIn) {
+        const clashIn = railHasCharge(n.rail - 1, n.charge, nIdx);
+        state.uiButtons.push({ ...inBtn, action: `hop_in_${nIdx}` });
+        ctx.fillStyle = clashIn ? "rgba(170, 35, 58, 0.7)" : "rgba(18, 74, 96, 0.85)";
+        ctx.strokeStyle = clashIn ? "#ff6b8b" : "#64f6ff";
+        drawRoundRect(inBtn.x, inBtn.y, inBtn.w, inBtn.h, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 11px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("IN", inBtn.x + inBtn.w / 2, inBtn.y + inBtn.h / 2);
+      }
+      if (canOut) {
+        const clashOut = railHasCharge(n.rail + 1, n.charge, nIdx);
+        state.uiButtons.push({ ...outBtn, action: `hop_out_${nIdx}` });
+        ctx.fillStyle = clashOut ? "rgba(170, 35, 58, 0.7)" : "rgba(18, 74, 96, 0.85)";
+        ctx.strokeStyle = clashOut ? "#ff6b8b" : "#64f6ff";
+        drawRoundRect(outBtn.x, outBtn.y, outBtn.w, outBtn.h, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 11px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("OUT", outBtn.x + outBtn.w / 2, outBtn.y + outBtn.h / 2);
+      }
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+    }
+
+    // Controls legend at bottom of right panel
+    const legY = 556;
+    ctx.fillStyle = "rgba(15, 42, 68, 0.65)";
+    drawRoundRect(1008, legY, 230, 114, 10);
+    ctx.fill();
+    ctx.fillStyle = "#88e9ff";
+    ctx.font = "700 11px 'Segoe UI', sans-serif";
+    ctx.fillText("CONTROLS", 1020, legY + 20);
+    ctx.fillStyle = "#cbe8f5";
+    ctx.font = "500 11px 'Segoe UI', sans-serif";
+    ctx.fillText("Mouse: Drag/Scroll ring to spin", 1020, legY + 40);
+    ctx.fillText("Mouse: Click/Drag node to hop rail", 1020, legY + 58);
+    ctx.fillText("Keys: A/D or ←/→ Spin Mask", 1020, legY + 76);
+    ctx.fillText("Keys: W/S or ↑/↓ Hop  •  Tab Node", 1020, legY + 94);
+
+    ctx.restore();
+  }
+
+  function drawOverlays() {
+    if (state.screen === "playing") return;
+    state.uiButtons = [];
+
+    ctx.save();
+    ctx.fillStyle = "rgba(2, 10, 20, 0.76)";
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    const cardW = 640;
+    const cardH = state.screen === "title" ? 460 : 350;
+    const cardX = (LOGICAL_W - cardW) / 2;
+    const cardY = (LOGICAL_H - cardH) / 2;
+
+    const cardGrad = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH);
+    cardGrad.addColorStop(0, "rgba(10, 38, 62, 0.96)");
+    cardGrad.addColorStop(1, "rgba(5, 19, 36, 0.98)");
+    ctx.fillStyle = cardGrad;
+    ctx.strokeStyle = state.screen === "gameover" ? "#ff5e7e" : "#56f2ff";
+    ctx.lineWidth = 2.5;
+    drawRoundRect(cardX, cardY, cardW, cardH, 18);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+
+    if (state.screen === "title") {
+      ctx.fillStyle = "#69f6ff";
+      ctx.font = "700 13px 'Segoe UI', sans-serif";
+      ctx.fillText("G0582 • SPIN-DRIVEN ARCADE", CX, cardY + 44);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "800 38px 'Segoe UI', sans-serif";
+      ctx.fillText("CORAL PLANISPHERE", CX, cardY + 88);
+
+      ctx.fillStyle = "#b8e4f5";
+      ctx.font = "500 14px 'Segoe UI', sans-serif";
+      ctx.fillText(
+        "Spin atoll-current star-wheel masks to align submerged constellations and open Sky Portals.",
+        CX,
+        cardY + 126
+      );
+
+      const tips = [
+        "1. SPIN MASKS: Drag or scroll any concentric ring (or press A/D, ←/→) to align apertures.",
+        "2. RAIL POLARITY: Hop nodes across rails (Click/Drag or W/S, ↑/↓, Space).",
+        "   Never let two identical charges (+/+ or -/-) touch the same rail!",
+        "3. TIDE BARRIERS: In Stage 2, evade calcifying coral barriers before they strike nodes.",
+      ];
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#d8f6ff";
+      ctx.font = "600 13px 'Segoe UI', sans-serif";
+      tips.forEach((line, i) => {
+        ctx.fillText(line, cardX + 54, cardY + 174 + i * 28);
+      });
+
+      // Stage start buttons
+      const b1 = { x: cardX + 54, y: cardY + 320, w: 254, h: 56 };
+      const b2 = { x: cardX + 332, y: cardY + 320, w: 254, h: 56 };
+      state.uiButtons.push({ ...b1, action: "start_level_0" });
+      state.uiButtons.push({ ...b2, action: "start_level_1" });
+
+      ctx.fillStyle = "rgba(44, 212, 235, 0.25)";
+      ctx.strokeStyle = "#5cf4ff";
+      ctx.lineWidth = 2;
+      drawRoundRect(b1.x, b1.y, b1.w, b1.h, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255, 165, 95, 0.2)";
+      ctx.strokeStyle = "#ffd166";
+      drawRoundRect(b2.x, b2.y, b2.w, b2.h, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 15px 'Segoe UI', sans-serif";
+      ctx.fillText("PLAY STAGE 1", b1.x + b1.w / 2, b1.y + 24);
+      ctx.fillStyle = "#9ef8ff";
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.fillText("Luminous Shallows (Intro)", b1.x + b1.w / 2, b1.y + 42);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 15px 'Segoe UI', sans-serif";
+      ctx.fillText("PLAY STAGE 2", b2.x + b2.w / 2, b2.y + 24);
+      ctx.fillStyle = "#ffe59e";
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.fillText("Abyssal Tide Shelf (Barriers)", b2.x + b2.w / 2, b2.y + 42);
+
+      ctx.fillStyle = "#8dc5dc";
+      ctx.font = "600 12px 'Segoe UI', sans-serif";
+      ctx.fillText("Press SPACE or ENTER to begin Stage 1", CX, cardY + 418);
+    } else if (state.screen === "paused") {
+      ctx.fillStyle = "#69f6ff";
+      ctx.font = "800 34px 'Segoe UI', sans-serif";
+      ctx.fillText("PAUSED", CX, cardY + 95);
+
+      const resBtn = { x: CX - 130, y: cardY + 150, w: 260, h: 48 };
+      const rstBtn = { x: CX - 130, y: cardY + 214, w: 260, h: 48 };
+      state.uiButtons.push({ ...resBtn, action: "pause" });
+      state.uiButtons.push({ ...rstBtn, action: "restart" });
+
+      ctx.fillStyle = "rgba(56, 224, 248, 0.25)";
+      ctx.strokeStyle = "#64f6ff";
+      drawRoundRect(resBtn.x, resBtn.y, resBtn.w, resBtn.h, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 15px 'Segoe UI', sans-serif";
+      ctx.fillText("RESUME (P)", CX, resBtn.y + 29);
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+      ctx.strokeStyle = "rgba(150, 220, 245, 0.45)";
+      drawRoundRect(rstBtn.x, rstBtn.y, rstBtn.w, rstBtn.h, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillText("RESTART STAGE (R)", CX, rstBtn.y + 29);
+    } else if (state.screen === "stage_clear") {
+      ctx.fillStyle = "#4effc4";
+      ctx.font = "700 14px 'Segoe UI', sans-serif";
+      ctx.fillText("STAGE 1 COMPLETE", CX, cardY + 54);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "800 32px 'Segoe UI', sans-serif";
+      ctx.fillText("SKY PORTALS OPENED!", CX, cardY + 96);
+      ctx.fillStyle = "#cbe8f5";
+      ctx.font = "600 15px 'Segoe UI', sans-serif";
+      ctx.fillText(
+        `Stage Score: ${state.score}   •   Time: ${state.stageTime.toFixed(1)}s   •   Integrity: ${state.integrity}/${state.maxIntegrity}`,
+        CX,
+        cardY + 144
+      );
+      ctx.fillStyle = "#ffe59e";
+      ctx.font = "600 13px 'Segoe UI', sans-serif";
+      ctx.fillText(
+        "Next: Stage 2 introduces 4 charged nodes across 3 rails + active Calcifying Tide Barriers!",
+        CX,
+        cardY + 186
+      );
+
+      const nextBtn = { x: CX - 155, y: cardY + 234, w: 310, h: 54 };
+      state.uiButtons.push({ ...nextBtn, action: "next_level" });
+      ctx.fillStyle = "rgba(78, 255, 196, 0.25)";
+      ctx.strokeStyle = "#4effc4";
+      drawRoundRect(nextBtn.x, nextBtn.y, nextBtn.w, nextBtn.h, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 16px 'Segoe UI', sans-serif";
+      ctx.fillText("ENTER STAGE 2 (SPACE)", CX, nextBtn.y + 33);
+    } else if (state.screen === "victory") {
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "700 14px 'Segoe UI', sans-serif";
+      ctx.fillText("ALL BIORESONANT PORTALS UNLOCKED", CX, cardY + 54);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "800 34px 'Segoe UI', sans-serif";
+      ctx.fillText("PLANISPHERE MASTERED!", CX, cardY + 98);
+      ctx.fillStyle = "#cbe8f5";
+      ctx.font = "600 16px 'Segoe UI', sans-serif";
+      ctx.fillText(
+        `Total Score: ${state.totalScore}   •   Stage 2 Time: ${state.stageTime.toFixed(1)}s   •   Integrity: ${state.integrity}/${state.maxIntegrity}`,
+        CX,
+        cardY + 150
+      );
+
+      const playBtn = { x: CX - 140, y: cardY + 225, w: 280, h: 52 };
+      state.uiButtons.push({ ...playBtn, action: "start_level_0" });
+      ctx.fillStyle = "rgba(86, 242, 255, 0.25)";
+      ctx.strokeStyle = "#56f2ff";
+      drawRoundRect(playBtn.x, playBtn.y, playBtn.w, playBtn.h, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 16px 'Segoe UI', sans-serif";
+      ctx.fillText("PLAY AGAIN (R / SPACE)", CX, playBtn.y + 32);
+    } else if (state.screen === "gameover") {
+      ctx.fillStyle = "#ff5e7e";
+      ctx.font = "700 14px 'Segoe UI', sans-serif";
+      ctx.fillText("RESONANCE COLLAPSE", CX, cardY + 56);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "800 34px 'Segoe UI', sans-serif";
+      ctx.fillText("PLANISPHERE SHATTERED", CX, cardY + 98);
+      ctx.fillStyle = "#ffd0da";
+      ctx.font = "600 15px 'Segoe UI', sans-serif";
+      ctx.fillText(state.failReason || "Planisphere integrity dropped to zero.", CX, cardY + 148);
+      ctx.fillStyle = "#a8d8eb";
+      ctx.font = "600 14px 'Segoe UI', sans-serif";
+      ctx.fillText(
+        `Portals Opened: ${state.portals.filter((p) => p.open).length}/${state.portals.length}   •   Score: ${state.totalScore}`,
+        CX,
+        cardY + 184
+      );
+
+      const rstBtn = { x: CX - 145, y: cardY + 228, w: 290, h: 54 };
+      state.uiButtons.push({ ...rstBtn, action: "restart" });
+      ctx.fillStyle = "rgba(255, 94, 126, 0.26)";
+      ctx.strokeStyle = "#ff5e7e";
+      drawRoundRect(rstBtn.x, rstBtn.y, rstBtn.w, rstBtn.h, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 16px 'Segoe UI', sans-serif";
+      ctx.fillText("INSTANT RESTART (R / SPACE)", CX, rstBtn.y + 33);
+    }
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.save();
+    if (state.shake > 0.2) {
+      ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+    }
+    drawBackground();
+    drawSkyPortals();
+    drawPlanisphere();
+    drawEffects();
+    drawHUD();
+    drawOverlays();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // INPUT HANDLING (MOUSE + KEYBOARD)
+  // =========================================================================
+  function canvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * LOGICAL_W,
+      y: ((e.clientY - rect.top) / rect.height) * LOGICAL_H,
+    };
+  }
+
+  function handleUIAction(action) {
+    if (action === "mute") {
+      sfx.muted = !sfx.muted;
+    } else if (action === "restart") {
+      loadLevel(state.levelIndex, false);
+    } else if (action === "pause") {
+      if (state.screen === "playing") state.screen = "paused";
+      else if (state.screen === "paused") state.screen = "playing";
+    } else if (action === "next_level") {
+      loadLevel(1, true);
+    } else if (action === "start_level_0") {
+      loadLevel(0, false);
+    } else if (action === "start_level_1") {
+      loadLevel(1, false);
+    } else if (action.startsWith("goto_level_")) {
+      const idx = Number(action.replace("goto_level_", ""));
+      loadLevel(idx, false);
+    } else if (action.startsWith("select_wheel_")) {
+      state.activeWheel = Number(action.replace("select_wheel_", ""));
+    } else if (action.startsWith("select_node_")) {
+      state.selectedNode = Number(action.replace("select_node_", ""));
+    } else if (action.startsWith("hop_in_")) {
+      const idx = Number(action.replace("hop_in_", ""));
+      state.selectedNode = idx;
+      attemptHopNode(idx, state.nodes[idx].rail - 1);
+    } else if (action.startsWith("hop_out_")) {
+      const idx = Number(action.replace("hop_out_", ""));
+      state.selectedNode = idx;
+      attemptHopNode(idx, state.nodes[idx].rail + 1);
+    }
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const pt = canvasCoords(e);
+    state.pointer.x = pt.x;
+    state.pointer.y = pt.y;
+    state.pointer.startX = pt.x;
+    state.pointer.startY = pt.y;
+    state.pointer.down = true;
+    state.pointer.moved = false;
+
+    // 1. Check UI buttons first
+    for (const btn of state.uiButtons) {
+      if (pointInRect(pt.x, pt.y, btn)) {
+        handleUIAction(btn.action);
+        state.pointer.down = false;
+        return;
+      }
+    }
+
+    if (state.screen !== "playing") return;
+
+    // 2. Check hop chevron targets for the currently selected node
+    const selNode = state.nodes[state.selectedNode];
+    if (selNode) {
+      for (const delta of [-1, 1]) {
+        const targetRIdx = selNode.rail + delta;
+        if (targetRIdx >= 0 && targetRIdx < state.wheels.length) {
+          const tr = state.wheels[targetRIdx].radius;
+          const tx = CX + Math.cos(selNode.angle) * tr;
+          const ty = CY + Math.sin(selNode.angle) * tr;
+          if (Math.hypot(pt.x - tx, pt.y - ty) <= 16) {
+            attemptHopNode(selNode.index, targetRIdx);
+            state.pointer.down = false;
+            return;
+          }
+        }
+      }
+    }
+
+    // 3. Check clicking directly on any Charged Node
+    for (let i = 0; i < state.nodes.length; i++) {
+      const pos = getNodeXY(state.nodes[i]);
+      if (Math.hypot(pt.x - pos.x, pt.y - pos.y) <= 22) {
+        state.selectedNode = i;
+        state.pointer.mode = "dragNode";
+        state.pointer.nodeIdx = i;
+        return;
+      }
+    }
+
+    // 4. Check clicking on any Star-Wheel Mask ring to spin it
+    const dist = Math.hypot(pt.x - CX, pt.y - CY);
+    for (let wIdx = 0; wIdx < state.wheels.length; wIdx++) {
+      const w = state.wheels[wIdx];
+      if (dist >= w.maskInner - 6 && dist <= w.maskOuter + 6) {
+        state.activeWheel = wIdx;
+        state.pointer.mode = "spin";
+        state.pointer.wheelIdx = wIdx;
+        state.pointer.lastAngle = Math.atan2(pt.y - CY, pt.x - CX);
+        return;
+      }
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const pt = canvasCoords(e);
+    state.pointer.x = pt.x;
+    state.pointer.y = pt.y;
+
+    if (!state.pointer.down) {
+      let cur = "default";
+      if (state.uiButtons.some((btn) => pointInRect(pt.x, pt.y, btn))) {
+        cur = "pointer";
+      } else if (state.screen === "playing") {
+        const onNode = state.nodes.some((n) => {
+          const pos = getNodeXY(n);
+          return Math.hypot(pt.x - pos.x, pt.y - pos.y) <= 22;
+        });
+        if (onNode) {
+          cur = "pointer";
+        } else {
+          const dist = Math.hypot(pt.x - CX, pt.y - CY);
+          const onWheel = state.wheels.some((w) => dist >= w.maskInner - 6 && dist <= w.maskOuter + 6);
+          if (onWheel) cur = "grab";
+        }
+      }
+      canvas.style.cursor = cur;
+      return;
+    }
+
+    if (state.screen !== "playing") return;
+
+    if (Math.hypot(pt.x - state.pointer.startX, pt.y - state.pointer.startY) > 6) {
+      state.pointer.moved = true;
+    }
+
+    if (state.pointer.mode === "spin" && state.pointer.wheelIdx >= 0) {
+      canvas.style.cursor = "grabbing";
+      const curA = Math.atan2(pt.y - CY, pt.x - CX);
+      const da = angleDiff(curA, state.pointer.lastAngle);
+      state.pointer.lastAngle = curA;
+      spinWheel(state.pointer.wheelIdx, da);
+      sfx.spinTick(da * 25);
+    }
+  });
+
+  canvas.addEventListener("pointerup", (e) => {
+    const pt = canvasCoords(e);
+    if (state.pointer.down && state.screen === "playing") {
+      if (state.pointer.mode === "dragNode" && state.pointer.nodeIdx >= 0) {
+        const nIdx = state.pointer.nodeIdx;
+        if (!state.pointer.moved) {
+          // Simple click on node -> smart hop!
+          smartHopNode(nIdx);
+        } else {
+          // Dragged radially -> snap to nearest rail
+          const dist = Math.hypot(pt.x - CX, pt.y - CY);
+          let bestRail = 0;
+          let bestDiff = Infinity;
+          state.wheels.forEach((w, rIdx) => {
+            const d = Math.abs(dist - w.radius);
+            if (d < bestDiff) {
+              bestDiff = d;
+              bestRail = rIdx;
+            }
+          });
+          attemptHopNode(nIdx, bestRail);
+        }
+      }
+    }
+    state.pointer.down = false;
+    state.pointer.mode = null;
+    state.pointer.wheelIdx = -1;
+    state.pointer.nodeIdx = -1;
+  });
+
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      if (state.screen !== "playing") return;
+      const pt = canvasCoords(e);
+      const dist = Math.hypot(pt.x - CX, pt.y - CY);
+      let targetWheel = state.activeWheel;
+      for (let wIdx = 0; wIdx < state.wheels.length; wIdx++) {
+        const w = state.wheels[wIdx];
+        if (dist >= w.maskInner - 6 && dist <= w.maskOuter + 6) {
+          targetWheel = wIdx;
+          state.activeWheel = wIdx;
+          break;
+        }
+      }
+      const delta = (e.deltaY > 0 ? 1 : -1) * 0.14;
+      spinWheel(targetWheel, delta);
+      sfx.spinTick(delta * 10);
+    },
+    { passive: false }
+  );
+
+  window.addEventListener("keydown", (e) => {
+    state.keys.add(e.code);
+
+    if (e.code === "KeyM") {
+      sfx.muted = !sfx.muted;
+      return;
+    }
+
+    if (e.code === "KeyR") {
+      if (state.screen !== "title") {
+        loadLevel(state.levelIndex, false);
+      }
+      return;
+    }
+
+    if (e.code === "KeyP" || e.code === "Escape") {
+      if (state.screen === "playing") state.screen = "paused";
+      else if (state.screen === "paused") state.screen = "playing";
+      return;
+    }
+
+    if (state.screen === "title" && (e.code === "Space" || e.code === "Enter")) {
+      e.preventDefault();
+      loadLevel(0, false);
+      return;
+    }
+
+    if (state.screen === "stage_clear" && (e.code === "Space" || e.code === "Enter")) {
+      e.preventDefault();
+      loadLevel(1, true);
+      return;
+    }
+
+    if ((state.screen === "gameover" || state.screen === "victory") && (e.code === "Space" || e.code === "Enter")) {
+      e.preventDefault();
+      loadLevel(state.screen === "victory" ? 0 : state.levelIndex, false);
+      return;
+    }
+
+    if (state.screen !== "playing") return;
+
+    if (e.code === "Digit1") state.activeWheel = 0;
+    else if (e.code === "Digit2" && state.wheels.length >= 2) state.activeWheel = 1;
+    else if (e.code === "Digit3" && state.wheels.length >= 3) state.activeWheel = 2;
+    else if (e.code === "KeyQ") {
+      state.activeWheel = (state.activeWheel - 1 + state.wheels.length) % state.wheels.length;
+    } else if (e.code === "KeyE") {
+      state.activeWheel = (state.activeWheel + 1) % state.wheels.length;
+    } else if (e.code === "Tab") {
+      e.preventDefault();
+      state.selectedNode = (state.selectedNode + 1) % state.nodes.length;
+    } else if (e.code === "KeyW" || e.code === "ArrowUp") {
+      e.preventDefault();
+      attemptHopNode(state.selectedNode, state.nodes[state.selectedNode].rail - 1);
+    } else if (e.code === "KeyS" || e.code === "ArrowDown") {
+      e.preventDefault();
+      attemptHopNode(state.selectedNode, state.nodes[state.selectedNode].rail + 1);
+    } else if (e.code === "Space") {
+      e.preventDefault();
+      smartHopNode(state.selectedNode);
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    state.keys.delete(e.code);
+  });
+
+  // =========================================================================
+  // MAIN LOOP
+  // =========================================================================
+  initAmbient();
+  // Prepare Stage 1 background preview behind title card
+  loadLevel(0, false);
+  state.screen = "title";
+
+  let lastTs = performance.now();
+  function frame(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
