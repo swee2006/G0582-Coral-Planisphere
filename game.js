@@ -52,3 +52,53 @@
       osc.start(now);
       osc.stop(now + dur + 0.02);
     }
+
+    spinTick(speed) {
+      const ac = this.ensure();
+      if (!ac) return;
+      const now = performance.now();
+      if (now - this.lastTickTime < 85) return;
+      this.lastTickTime = now;
+      this.tone(240 + Math.min(200, Math.abs(speed) * 45), 0.035, "triangle", 0.022);
+    }
+
+    hop() {
+      this.tone(330, 0.14, "sine", 0.08, 620);
+    }
+
+    lockStar() {
+      this.tone(587.33, 0.16, "triangle", 0.07, 880);
+    }
+
+    portalOpen() {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((n, idx) => {
+        setTimeout(() => this.tone(n, 0.42, "sine", 0.08), idx * 75);
+      });
+    }
+
+    clash() {
+      this.tone(175, 0.24, "sawtooth", 0.11, 70);
+      setTimeout(() => this.tone(125, 0.22, "square", 0.08, 55), 50);
+    }
+
+    barrierHit() {
+      this.tone(110, 0.3, "sawtooth", 0.12, 42);
+    }
+
+    stageClear() {
+      const notes = [440, 554.37, 659.25, 880, 1108.73];
+      notes.forEach((n, i) => {
+        setTimeout(() => this.tone(n, 0.5, "triangle", 0.085), i * 90);
+      });
+    }
+
+    gameOver() {
+      const notes = [329.63, 277.18, 220, 146.83];
+      notes.forEach((n, i) => {
+        setTimeout(() => this.tone(n, 0.35, "sawtooth", 0.075), i * 110);
+      });
+    }
+  }
+
+  const sfx = new SoundFX();
