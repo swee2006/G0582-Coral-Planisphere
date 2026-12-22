@@ -608,3 +608,106 @@
             triggerDamage(
               "A Calcifying Tide Barrier struck an exposed node!",
               pos.x,
+              pos.y,
+              "#e8f1ff"
+            );
+            if (state.screen !== "playing") return;
+          }
+        }
+        if (b.timer <= 0) {
+          state.barriers.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  function checkConstellationProgress(dt) {
+    const c = state.constellations[state.activeConstellationIdx];
+    if (!c || c.revealed) return;
+
+    // 1. Check each wheel aperture alignment to constellation star angle
+    let allStarsAligned = true;
+    for (let wIdx = 0; wIdx < state.wheels.length; wIdx++) {
+      const w = state.wheels[wIdx];
+      const apertureWorld = normAngle(w.angle + w.apertureLocal);
+      const targetAngle = c.starAngles[wIdx];
+      const diff = absAngleDiff(apertureWorld, targetAngle);
+      const aligned = diff <= ALIGN_TOLERANCE;
+      if (aligned && !c.starAligned[wIdx]) {
+        sfx.lockStar();
+        const sx = CX + Math.cos(targetAngle) * w.radius;
+        const sy = CY + Math.sin(targetAngle) * w.radius;
+        spawnParticles(sx, sy, c.color, 12, 110);
+      }
+      c.starAligned[wIdx] = aligned;
+      w.alignedNow = aligned;
+      if (!aligned) allStarsAligned = false;
+    }
+
+    // 2. Check required rail polarity conditions
+    let railsSatisfied = true;
+    for (const [railKey, reqList] of Object.entries(c.reqRails)) {
+      const rIdx = Number(railKey);
+      const present = getRailCharges(rIdx);
+      for (const reqCharge of reqList) {
+        if (!present.includes(reqCharge)) {
+          railsSatisfied = false;
+          break;
+        }
+      }
+      if (!railsSatisfied) break;
+    }
+    c.railsSatisfied = railsSatisfied;
+
+    // 3. Charge Sky Portal!
+    const portal = state.portals[state.activeConstellationIdx];
+    if (allStarsAligned && railsSatisfied) {
+      c.chargeProgress = clamp(c.chargeProgress + dt * 1.15, 0, 1);
+      portal.charge = c.chargeProgress;
+
+      // Stream celestial motes toward portal
+      if (Math.random() < 0.55) {
+        const starIdx = Math.floor(Math.random() * state.wheels.length);
+        const w = state.wheels[starIdx];
+        const a = c.starAngles[starIdx];
+        const sx = CX + Math.cos(a) * w.radius;
+        const sy = CY + Math.sin(a) * w.radius;
+        state.particles.push({
+          x: sx,
+          y: sy,
+          vx: (portal.x - sx) * 2.1 + (Math.random() - 0.5) * 30,
+          vy: (portal.y - sy) * 2.1 + (Math.random() - 0.5) * 30,
+          r: 2.5 + Math.random() * 2,
+          color: c.color,
+          life: 0.45,
+          maxLife: 0.45,
+        });
+      }
+
+      if (c.chargeProgress >= 1) {
+        c.revealed = true;
+        portal.open = true;
+        portal.charge = 1;
+        const bonus = 500 + state.integrity * 100;
+        state.score += bonus;
+        state.totalScore += bonus;
+        sfx.portalOpen();
+        spawnParticles(portal.x, portal.y, c.color, 36, 220);
+        addFloater(portal.x, portal.y + 42, `PORTAL OPEN! +${bonus}`, c.color);
+
+        // Advance to next constellation or finish stage
+        if (state.activeConstellationIdx < state.constellations.length - 1) {
+          state.activeConstellationIdx += 1;
+        } else {
+          // Stage complete!
+          const pristineBonus = state.integrity === state.maxIntegrity ? 400 : 0;
+          state.score += pristineBonus;
+          state.totalScore += pristineBonus;
+          sfx.stageClear();
+          if (state.levelIndex < LEVELS.length - 1) {
+            state.screen = "stage_clear";
+          } else {
+            state.screen = "victory";
+          }
+        }
+      }
