@@ -801,3 +801,169 @@
 
     // Particles, arcs, floaters
     for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.96;
+      pt.vy *= 0.96;
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+
+    for (let i = state.arcs.length - 1; i >= 0; i--) {
+      state.arcs[i].life -= dt;
+      if (state.arcs[i].life <= 0) state.arcs.splice(i, 1);
+    }
+
+    for (let i = state.floaters.length - 1; i >= 0; i--) {
+      const f = state.floaters[i];
+      f.y -= 28 * dt;
+      f.life -= dt;
+      if (f.life <= 0) state.floaters.splice(i, 1);
+    }
+  }
+
+  // =========================================================================
+  // RENDERING HELPERS
+  // =========================================================================
+  function drawRoundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+  }
+
+  function drawBackground() {
+    // Deep ocean gradient
+    const bg = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+    bg.addColorStop(0, "#072943");
+    bg.addColorStop(0.35, "#05192e");
+    bg.addColorStop(1, "#020b15");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    // Caustic shafts descending from top
+    ctx.save();
+    for (const c of state.ambient.caustics) {
+      const shift = Math.sin(state.time * 0.55 + c.phase) * 28;
+      const g = ctx.createLinearGradient(c.x + shift, 0, c.x + shift + 80, LOGICAL_H * 0.85);
+      g.addColorStop(0, "rgba(60, 242, 255, 0.06)");
+      g.addColorStop(0.5, "rgba(30, 175, 210, 0.025)");
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(c.x - c.w * 0.5 + shift, 0);
+      ctx.lineTo(c.x + c.w * 0.5 + shift, 0);
+      ctx.lineTo(c.x + c.w * 1.45 + shift + 60, LOGICAL_H * 0.85);
+      ctx.lineTo(c.x - c.w * 0.95 + shift + 60, LOGICAL_H * 0.85);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Distant reef shelves (layered silhouettes)
+    ctx.fillStyle = "#041222";
+    ctx.beginPath();
+    ctx.moveTo(0, LOGICAL_H);
+    ctx.lineTo(0, 610);
+    ctx.quadraticCurveTo(180, 565, 340, 650);
+    ctx.quadraticCurveTo(520, 710, 640, 690);
+    ctx.quadraticCurveTo(800, 665, 970, 635);
+    ctx.quadraticCurveTo(1140, 560, 1280, 615);
+    ctx.lineTo(LOGICAL_W, LOGICAL_H);
+    ctx.closePath();
+    ctx.fill();
+
+    // Foreground bioluminescent reef shelf rim + swaying coral fronds
+    for (const cr of state.ambient.corals) {
+      const sway = Math.sin(state.time * 1.6 + cr.phase) * 8;
+      ctx.save();
+      ctx.strokeStyle = cr.color;
+      ctx.lineWidth = cr.w * 0.45;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(cr.x, LOGICAL_H);
+      ctx.quadraticCurveTo(cr.x + sway * 0.5, LOGICAL_H - cr.h * 0.5, cr.x + sway, LOGICAL_H - cr.h);
+      ctx.stroke();
+
+      // Bioluminescent tip bulb
+      ctx.fillStyle = cr.glow;
+      ctx.beginPath();
+      ctx.arc(cr.x + sway, LOGICAL_H - cr.h, 4.5, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Bioluminescent plankton motes
+    for (const p of state.ambient.plankton) {
+      const alpha = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(state.time * 2.5 + p.phase));
+      ctx.fillStyle =
+        p.hue === "cyan"
+          ? `rgba(72, 244, 255, ${alpha})`
+          : p.hue === "teal"
+          ? `rgba(88, 255, 198, ${alpha})`
+          : `rgba(255, 146, 118, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  function drawSkyPortals() {
+    for (let i = 0; i < state.portals.length; i++) {
+      const p = state.portals[i];
+      const isActiveTarget = i === state.activeConstellationIdx && state.screen === "playing";
+      const radius = 34;
+
+      ctx.save();
+      // Sky portal arch halo
+      const haloR = p.open ? 56 : isActiveTarget ? 46 : 38;
+      const halo = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, haloR);
+      halo.addColorStop(0, p.open ? p.color : isActiveTarget ? "rgba(75, 240, 255, 0.28)" : "rgba(50, 120, 160, 0.12)");
+      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, haloR, 0, TAU);
+      ctx.fill();
+
+      // Portal outer bezel
+      ctx.fillStyle = "#06192c";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius, 0, TAU);
+      ctx.fill();
+
+      ctx.lineWidth = isActiveTarget ? 3 : 2;
+      ctx.strokeStyle = p.open ? p.color : isActiveTarget ? "#8cf6ff" : "rgba(130, 190, 220, 0.35)";
+      ctx.stroke();
+
+      // Charge arc progress & celestial beam from planisphere
+      if (p.charge > 0 && !p.open) {
+        ctx.save();
+        const beamGrad = ctx.createLinearGradient(CX, CY - 60, p.x, p.y);
+        beamGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+        beamGrad.addColorStop(0.5, p.color);
+        beamGrad.addColorStop(1, "#ffffff");
+        ctx.globalAlpha = 0.22 + p.charge * 0.48;
+        ctx.strokeStyle = beamGrad;
+        ctx.lineWidth = 4 + p.charge * 10;
+        ctx.beginPath();
+        ctx.moveTo(CX, CY - 85);
+        ctx.lineTo(p.x, p.y + radius);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius + 5, -Math.PI / 2, -Math.PI / 2 + p.charge * TAU);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+
+      // Open celestial vortex inside portal
+      if (p.open) {
+        const swirlR = radius * 0.84 * (0.4 + 0.6 * p.openAnim);
+        const vortex = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, swirlR);
+        vortex.addColorStop(0, "#ffffff");
+        vortex.addColorStop(0.45, p.color);
+        vortex.addColorStop(1, "rgba(8, 28, 56, 0.2)");
+        ctx.fillStyle = vortex;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, swirlR, 0, TAU);
