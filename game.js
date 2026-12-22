@@ -445,3 +445,62 @@
       sfx.gameOver();
     }
   }
+
+  function attemptHopNode(nodeIdx, targetRail) {
+    if (state.screen !== "playing") return;
+    if (targetRail < 0 || targetRail >= state.wheels.length) return;
+    const node = state.nodes[nodeIdx];
+    if (!node || targetRail === node.rail) return;
+
+    const currentPos = getNodeXY(node);
+    // Check identical charge on target rail!
+    const clashingPeer = state.nodes.find(
+      (other, idx) => idx !== nodeIdx && other.rail === targetRail && other.charge === node.charge
+    );
+
+    if (clashingPeer) {
+      const peerPos = getNodeXY(clashingPeer);
+      state.arcs.push({
+        x1: currentPos.x,
+        y1: currentPos.y,
+        x2: peerPos.x,
+        y2: peerPos.y,
+        life: 0.42,
+        color: node.charge === "+" ? "#4efcff" : "#ff6b6b",
+      });
+      node.reboundTimer = 0.22;
+      node.reboundTargetR = lerp(node.visualRadius, state.wheels[targetRail].radius, 0.52);
+      state.clashFlashRail = targetRail;
+      state.clashFlashTimer = 0.7;
+      sfx.clash();
+      addFloater(currentPos.x, currentPos.y - 24, "POLARITY CLASH! -1", "#ff5e7e");
+      triggerDamage(
+        `Two identically charged (${node.charge}) nodes touched the ${state.wheels[targetRail].name} Rail!`,
+        currentPos.x,
+        currentPos.y,
+        "#ff5e7e"
+      );
+      return;
+    }
+
+    // Legal hop!
+    node.hopFromRadius = node.visualRadius;
+    node.rail = targetRail;
+    node.hopProgress = 0;
+    state.activeWheel = targetRail;
+    sfx.hop();
+    spawnParticles(
+      currentPos.x,
+      currentPos.y,
+      node.charge === "+" ? "#3cf2ff" : "#ff8c5a",
+      10,
+      90
+    );
+  }
+
+  function smartHopNode(nodeIdx) {
+    const node = state.nodes[nodeIdx];
+    if (!node) return;
+    if (state.wheels.length === 2) {
+      attemptHopNode(nodeIdx, node.rail === 0 ? 1 : 0);
+      return;
