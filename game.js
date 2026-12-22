@@ -192,3 +192,34 @@
   // MATH HELPERS
   // =========================================================================
   function normAngle(a) {
+    let r = a % TAU;
+    if (r < 0) r += TAU;
+    return r;
+  }
+
+  function angleDiff(a, b) {
+    let d = normAngle(a) - normAngle(b);
+    if (d > Math.PI) d -= TAU;
+    if (d < -Math.PI) d += TAU;
+    return d;
+  }
+
+  function absAngleDiff(a, b) {
+    return Math.abs(angleDiff(a, b));
+  }
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function pointInRect(px, py, rect) {
+    return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
+  }
+
+  // =========================================================================
+  // GAME STATE
+  // =========================================================================
