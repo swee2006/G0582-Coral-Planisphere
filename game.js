@@ -504,3 +504,107 @@
     if (state.wheels.length === 2) {
       attemptHopNode(nodeIdx, node.rail === 0 ? 1 : 0);
       return;
+    }
+    // 3 rails: prefer adjacent rail without identical charge; fallback to next adjacent
+    const candidates = node.rail === 0 ? [1] : node.rail === 2 ? [1] : [0, 2];
+    const safe = candidates.find((r) => !railHasCharge(r, node.charge, nodeIdx));
+    attemptHopNode(nodeIdx, safe !== undefined ? safe : candidates[0]);
+  }
+
+  function spawnBarrier() {
+    const def = LEVELS[state.levelIndex];
+    if (!def.hasBarriers) return;
+    if (state.barriers.length >= def.maxBarriers) return;
+
+    const progressFactor = state.activeConstellationIdx / state.constellations.length;
+    const isScythe = state.barriers.length === 0 ? Math.random() < 0.58 : state.barriers[0].type === "wedge";
+
+    if (isScythe) {
+      // Choose a rail not already blocked by another scythe
+      const usedSingleRails = new Set(
+        state.barriers.filter((b) => b.type === "scythe").map((b) => b.rails[0])
+      );
+      const avail = [0, 1, 2].filter((r) => !usedSingleRails.has(r));
+      const rail = avail.length > 0 ? avail[Math.floor(Math.random() * avail.length)] : 2;
+      // Pick spawn angle away from nodes on that rail
+      let angle = Math.random() * TAU;
+      for (let tries = 0; tries < 8; tries++) {
+        const test = Math.random() * TAU;
+        const tooClose = state.nodes.some(
+          (n) => n.rail === rail && absAngleDiff(n.angle, test) < 0.72
+        );
+        if (!tooClose) {
+          angle = test;
+          break;
+        }
+      }
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      state.barriers.push({
+        type: "scythe",
+        rails: [rail],
+        angle,
+        arcHalf: 0.4,
+        phase: "telegraph",
+        timer: 1.75 - progressFactor * 0.2,
+        maxTelegraph: 1.75 - progressFactor * 0.2,
+        activeDur: 3.2,
+        speed: dir * (0.58 + progressFactor * 0.22),
+      });
+    } else {
+      // Wedge across 2 adjacent rails, leaving 1 rail completely open
+      const railPair = Math.random() < 0.5 ? [0, 1] : [1, 2];
+      const angle = Math.random() * TAU;
+      state.barriers.push({
+        type: "wedge",
+        rails: railPair,
+        angle,
+        arcHalf: 0.44,
+        phase: "telegraph",
+        timer: 2.0 - progressFactor * 0.2,
+        maxTelegraph: 2.0 - progressFactor * 0.2,
+        activeDur: 2.4,
+        speed: 0,
+      });
+    }
+  }
+
+  function updateBarriers(dt) {
+    const def = LEVELS[state.levelIndex];
+    if (!def.hasBarriers) return;
+
+    state.barrierTimer -= dt;
+    if (state.barrierTimer <= 0) {
+      spawnBarrier();
+      const pace = 3.8 - state.activeConstellationIdx * 0.55;
+      state.barrierTimer = Math.max(2.3, pace);
+    }
+
+    for (let i = state.barriers.length - 1; i >= 0; i--) {
+      const b = state.barriers[i];
+      b.timer -= dt;
+      if (b.phase === "telegraph") {
+        if (b.timer <= 0) {
+          b.phase = "active";
+          b.timer = b.activeDur;
+        }
+      } else if (b.phase === "active") {
+        b.angle = normAngle(b.angle + b.speed * dt);
+        // Sprite collision against all nodes
+        for (let nIdx = 0; nIdx < state.nodes.length; nIdx++) {
+          const node = state.nodes[nIdx];
+          if (node.invulnTimer > 0) continue;
+          const pos = getNodeXY(node);
+          const hitsRail = b.rails.some(
+            (rIdx) => Math.abs(pos.r - state.wheels[rIdx].radius) < 24
+          );
+          if (!hitsRail) continue;
+
+          // Node radius ~15px converted to angle at radius pos.r
+          const nodeAngularPad = 15 / Math.max(60, pos.r);
+          if (absAngleDiff(node.angle, b.angle) <= b.arcHalf + nodeAngularPad) {
+            node.invulnTimer = 1.45;
+            sfx.barrierHit();
+            addFloater(pos.x, pos.y - 26, "CALCIFIED! -1", "#f4f6ff");
+            triggerDamage(
+              "A Calcifying Tide Barrier struck an exposed node!",
+              pos.x,
