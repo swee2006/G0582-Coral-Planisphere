@@ -711,3 +711,93 @@
           }
         }
       }
+    } else {
+      c.chargeProgress = clamp(c.chargeProgress - dt * 0.4, 0, 1);
+      portal.charge = c.chargeProgress;
+    }
+  }
+
+  function spinWheel(wheelIdx, deltaAngle) {
+    const w = state.wheels[wheelIdx];
+    if (!w) return;
+    w.angle = normAngle(w.angle + deltaAngle);
+    for (let i = 0; i < state.nodes.length; i++) {
+      if (state.nodes[i].rail === wheelIdx) {
+        state.nodes[i].angle = normAngle(state.nodes[i].angle + deltaAngle);
+      }
+    }
+  }
+
+  // =========================================================================
+  // UPDATE LOOP
+  // =========================================================================
+  function update(dt) {
+    state.time += dt;
+
+    // Ambient plankton always animates
+    for (const p of state.ambient.plankton) {
+      p.y += p.vy * dt;
+      p.x += (p.vx + Math.sin(state.time * 1.4 + p.phase) * 8) * dt;
+      if (p.y < -10) {
+        p.y = LOGICAL_H + 10;
+        p.x = Math.random() * LOGICAL_W;
+      }
+      if (p.x < -10) p.x = LOGICAL_W + 10;
+      if (p.x > LOGICAL_W + 10) p.x = -10;
+    }
+
+    if (state.screen !== "playing") {
+      // Animate open portals on victory/stage clear too
+      for (const p of state.portals) {
+        if (p.open && p.openAnim < 1) {
+          p.openAnim = Math.min(1, p.openAnim + dt * 2.2);
+        }
+      }
+      return;
+    }
+
+    state.stageTime += dt;
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 36);
+    if (state.clashFlashTimer > 0) state.clashFlashTimer = Math.max(0, state.clashFlashTimer - dt);
+
+    // Keyboard wheel spinning
+    let spinDir = 0;
+    if (state.keys.has("KeyA") || state.keys.has("ArrowLeft")) spinDir -= 1;
+    if (state.keys.has("KeyD") || state.keys.has("ArrowRight")) spinDir += 1;
+    if (spinDir !== 0) {
+      const spinSpeed = 2.05;
+      spinWheel(state.activeWheel, spinDir * spinSpeed * dt);
+      sfx.spinTick(spinDir * spinSpeed);
+    }
+
+    // Update nodes smooth hop & invulnerability
+    for (const n of state.nodes) {
+      n.pulse += dt * 4;
+      if (n.invulnTimer > 0) n.invulnTimer = Math.max(0, n.invulnTimer - dt);
+      if (n.reboundTimer > 0) n.reboundTimer = Math.max(0, n.reboundTimer - dt);
+      if (n.hopProgress < 1) {
+        n.hopProgress = Math.min(1, n.hopProgress + dt * 8.5);
+        const targetR = state.wheels[n.rail].radius;
+        const ease = 1 - Math.pow(1 - n.hopProgress, 3);
+        n.visualRadius = lerp(n.hopFromRadius, targetR, ease);
+      } else {
+        n.visualRadius = state.wheels[n.rail].radius;
+      }
+    }
+
+    // Portals open anim
+    for (const p of state.portals) {
+      if (p.open && p.openAnim < 1) {
+        p.openAnim = Math.min(1, p.openAnim + dt * 2.4);
+      }
+    }
+
+    // Update barriers & collisions
+    updateBarriers(dt);
+    if (state.screen !== "playing") return;
+
+    // Update constellation alignment & portal charging
+    checkConstellationProgress(dt);
+
+    // Particles, arcs, floaters
+    for (let i = state.particles.length - 1; i >= 0; i--) {
