@@ -967,3 +967,158 @@
         ctx.fillStyle = vortex;
         ctx.beginPath();
         ctx.arc(p.x, p.y, swirlR, 0, TAU);
+        ctx.fill();
+
+        // Swirling starlight arms
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+        ctx.lineWidth = 1.6;
+        for (let arm = 0; arm < 3; arm++) {
+          const baseA = state.time * 2.2 + arm * (TAU / 3);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, swirlR * 0.55, baseA, baseA + 1.1);
+          ctx.stroke();
+        }
+      } else {
+        // Locked/dormant star sigil
+        ctx.fillStyle = isActiveTarget ? "rgba(140, 246, 255, 0.65)" : "rgba(120, 170, 200, 0.3)";
+        ctx.font = "600 11px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(p.charge > 0 ? `${Math.round(p.charge * 100)}%` : `P${i + 1}`, p.x, p.y);
+      }
+
+      // Portal label
+      ctx.fillStyle = p.open ? "#ffffff" : isActiveTarget ? "#9ff9ff" : "rgba(180, 215, 235, 0.6)";
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(p.name.toUpperCase(), p.x, p.y + radius + 16);
+      ctx.restore();
+    }
+  }
+
+  function drawPlanisphere() {
+    const outerMaxR = state.wheels[state.wheels.length - 1].maskOuter + 24;
+
+    // Planisphere reef pedestal base
+    ctx.save();
+    const baseGrad = ctx.createRadialGradient(CX, CY, 25, CX, CY, outerMaxR + 18);
+    baseGrad.addColorStop(0, "rgba(10, 48, 74, 0.95)");
+    baseGrad.addColorStop(0.75, "rgba(6, 25, 45, 0.92)");
+    baseGrad.addColorStop(1, "rgba(3, 14, 26, 0.4)");
+    ctx.fillStyle = baseGrad;
+    ctx.beginPath();
+    ctx.arc(CX, CY, outerMaxR, 0, TAU);
+    ctx.fill();
+
+    // Outer degree ticks
+    ctx.strokeStyle = "rgba(95, 215, 245, 0.22)";
+    for (let deg = 0; deg < 360; deg += 10) {
+      const a = (deg * Math.PI) / 180;
+      const len = deg % 30 === 0 ? 11 : 5;
+      ctx.lineWidth = deg % 30 === 0 ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(CX + Math.cos(a) * (outerMaxR - len), CY + Math.sin(a) * (outerMaxR - len));
+      ctx.lineTo(CX + Math.cos(a) * outerMaxR, CY + Math.sin(a) * outerMaxR);
+      ctx.stroke();
+    }
+
+    // Radial Atoll Current guide spokes (subtle)
+    ctx.strokeStyle = "rgba(60, 210, 240, 0.08)";
+    ctx.lineWidth = 1;
+    for (let s = 0; s < 8; s++) {
+      const a = (s * TAU) / 8;
+      ctx.beginPath();
+      ctx.moveTo(CX + Math.cos(a) * 32, CY + Math.sin(a) * 32);
+      ctx.lineTo(CX + Math.cos(a) * (outerMaxR - 14), CY + Math.sin(a) * (outerMaxR - 14));
+      ctx.stroke();
+    }
+
+    // Submerged Reef Bed Stars for Constellations
+    drawSubmergedConstellations();
+
+    // Rotating Star-Wheel Masks
+    for (let i = 0; i < state.wheels.length; i++) {
+      drawStarWheelMask(state.wheels[i], i === state.activeWheel);
+    }
+
+    // Concentric Current Rails (drawn crisp on top of mask edge)
+    for (let i = 0; i < state.wheels.length; i++) {
+      drawCurrentRail(state.wheels[i], i);
+    }
+
+    // Calcifying Tide Barriers (Level 2)
+    drawBarriers();
+
+    // Charged Nodes
+    for (let i = 0; i < state.nodes.length; i++) {
+      drawNode(state.nodes[i], i === state.selectedNode);
+    }
+
+    // Center Atoll Core Hub
+    const corePulse = 0.85 + 0.15 * Math.sin(state.time * 3);
+    const coreG = ctx.createRadialGradient(CX, CY, 2, CX, CY, 34);
+    coreG.addColorStop(0, "#b8ffff");
+    coreG.addColorStop(0.5, "rgba(38, 224, 245, 0.55)");
+    coreG.addColorStop(1, "rgba(8, 35, 58, 0)");
+    ctx.fillStyle = coreG;
+    ctx.beginPath();
+    ctx.arc(CX, CY, 34 * corePulse, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = "#082238";
+    ctx.strokeStyle = "#54f2ff";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(CX, CY, 22, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#c8ffff";
+    ctx.font = "700 11px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("ATOLL", CX, CY);
+    ctx.restore();
+  }
+
+  function drawSubmergedConstellations() {
+    // Draw already-revealed constellations subtly in gold/cyan, and active target clearly
+    for (let cIdx = 0; cIdx < state.constellations.length; cIdx++) {
+      const c = state.constellations[cIdx];
+      const isActive = cIdx === state.activeConstellationIdx;
+      if (!isActive && !c.revealed) continue;
+
+      const pts = c.starAngles.map((a, wIdx) => ({
+        x: CX + Math.cos(a) * state.wheels[wIdx].radius,
+        y: CY + Math.sin(a) * state.wheels[wIdx].radius,
+        aligned: c.starAligned[wIdx],
+      }));
+
+      ctx.save();
+      // Constellation lines
+      ctx.beginPath();
+      ctx.moveTo(CX, CY);
+      for (const p of pts) ctx.lineTo(p.x, p.y);
+      if (c.revealed) {
+        ctx.strokeStyle = "rgba(255, 215, 115, 0.45)";
+        ctx.lineWidth = 2.5;
+      } else {
+        const allAl = c.starAligned.every(Boolean);
+        ctx.strokeStyle = allAl ? c.color : "rgba(120, 215, 245, 0.25)";
+        ctx.lineWidth = allAl ? 3 : 1.5;
+        if (!allAl) ctx.setLineDash([6, 6]);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Star beacons on the reef bed
+      for (let k = 0; k < pts.length; k++) {
+        const p = pts[k];
+        const starGlowR = c.revealed ? 15 : p.aligned ? 22 : 16;
+        const sg = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, starGlowR);
+        sg.addColorStop(0, c.revealed || p.aligned ? "#ffffff" : "rgba(130, 235, 255, 0.7)");
+        sg.addColorStop(0.5, c.revealed ? "rgba(255, 210, 100, 0.4)" : p.aligned ? c.color : "rgba(60, 180, 220, 0.22)");
+        sg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, starGlowR, 0, TAU);
