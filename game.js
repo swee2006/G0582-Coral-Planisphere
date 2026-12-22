@@ -382,3 +382,66 @@
     }));
 
     state.screen = "playing";
+  }
+
+  // =========================================================================
+  // GAMEPLAY LOGIC: RAILS, NODES, BARRIERS, CONSTELLATIONS
+  // =========================================================================
+  function getRailCharges(railIdx, excludeNodeIdx = -1) {
+    const charges = [];
+    for (let i = 0; i < state.nodes.length; i++) {
+      if (i === excludeNodeIdx) continue;
+      if (state.nodes[i].rail === railIdx) {
+        charges.push(state.nodes[i].charge);
+      }
+    }
+    return charges;
+  }
+
+  function railHasCharge(railIdx, charge, excludeNodeIdx = -1) {
+    return getRailCharges(railIdx, excludeNodeIdx).includes(charge);
+  }
+
+  function addFloater(x, y, text, color = "#ffffff") {
+    state.floaters.push({ x, y, text, color, life: 1.35, maxLife: 1.35 });
+  }
+
+  function spawnParticles(x, y, color, count = 16, speed = 150) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * TAU;
+      const s = (0.3 + Math.random() * 0.7) * speed;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        r: 2 + Math.random() * 3.2,
+        color,
+        life: 0.45 + Math.random() * 0.45,
+        maxLife: 0.9,
+      });
+    }
+  }
+
+  function getNodeXY(node) {
+    const r =
+      node.reboundTimer > 0
+        ? lerp(node.visualRadius, node.reboundTargetR, Math.sin((node.reboundTimer / 0.22) * Math.PI))
+        : node.visualRadius;
+    return {
+      x: CX + Math.cos(node.angle) * r,
+      y: CY + Math.sin(node.angle) * r,
+      r,
+    };
+  }
+
+  function triggerDamage(reason, x, y, color) {
+    state.integrity = Math.max(0, state.integrity - 1);
+    state.shake = 16;
+    spawnParticles(x, y, color, 26, 210);
+    if (state.integrity <= 0) {
+      state.failReason = reason;
+      state.screen = "gameover";
+      sfx.gameOver();
+    }
+  }
