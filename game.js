@@ -102,3 +102,41 @@
   }
 
   const sfx = new SoundFX();
+
+  // =========================================================================
+  // LEVEL DEFINITIONS
+  // =========================================================================
+  const LEVELS = [
+    {
+      id: 1,
+      name: "Stage 1: Luminous Shallows",
+      subtitle: "Introductory Two-Node Planisphere — No Active Calcifying Tide Barriers",
+      rails: [
+        { name: "INNER", radius: 112, maskInner: 74, maskOuter: 146, initAngle: 0.4, apertureLocal: 0 },
+        { name: "OUTER", radius: 198, maskInner: 158, maskOuter: 236, initAngle: 2.8, apertureLocal: 0 },
+      ],
+      nodes: [
+        { id: "N1", label: "+1", charge: "+", rail: 0, angle: 2.1 },
+        { id: "N2", label: "-1", charge: "-", rail: 1, angle: 5.1 },
+      ],
+      constellations: [
+        {
+          name: "The Manta Ray",
+          portalName: "Azure Crest Portal",
+          starAngles: [5.45, 0.72],
+          reqRails: { 1: ["+"] },
+          reqText: "OUTER RAIL: +",
+          color: "#3cf2ff",
+        },
+        {
+          name: "The Nautilus",
+          portalName: "Sun-Reef Portal",
+          starAngles: [2.25, 3.85],
+          reqRails: { 0: ["-"], 1: ["+"] },
+          reqText: "INNER: -   |   OUTER: +",
+          color: "#ffd166",
+        },
+      ],
+      hasBarriers: false,
+      maxBarriers: 0,
+      barrierInterval: 999,
